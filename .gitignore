@@ -1,0 +1,15 @@
+/target
+**/target
+Cargo.lock.orig
+*.so
+*.dylib
+*.dll
+*.jks
+dist/
+bench-data/
+java/.gradle/
+java/build/
+android/.gradle/
+android/build/
+android/geo-region/build/
+android/local.properties

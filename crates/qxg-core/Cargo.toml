@@ -1,0 +1,13 @@
+[package]
+name = "qxg-core"
+description = "跨端地理坐标转换 (WGS84/GCJ02/BD09)、Geohash 与中国行政区划多音字拼音检索引擎"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+authors.workspace = true
+
+[dependencies]
+thiserror = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

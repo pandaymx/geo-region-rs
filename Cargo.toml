@@ -1,0 +1,29 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/qxg-core",
+    "crates/qxg-ffi",
+    "crates/qxg-jni",
+    "crates/qxg-cli",
+]
+
+[workspace.package]
+version = "0.3.0"
+edition = "2021"
+license = "LicenseRef-MITNC-1.0"
+publish = false
+repository = "https://github.com/pandaymx/geo-region-rs"
+authors = ["pandaymx"]
+
+[workspace.dependencies]
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+jni = "0.21"
+clap = { version = "4", features = ["derive"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true

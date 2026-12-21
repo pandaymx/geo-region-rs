@@ -1,0 +1,16 @@
+[package]
+name = "qxg-jni"
+description = "地理坐标与行政区划检索引擎 JNI 绑定 (Android / Java / Kotlin)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+authors.workspace = true
+
+[lib]
+name = "qxg_jni"
+crate-type = ["cdylib"]
+
+[dependencies]
+qxg-core = { path = "../qxg-core" }
+jni = { workspace = true }

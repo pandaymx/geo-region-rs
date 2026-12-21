@@ -1,0 +1,19 @@
+[package]
+name = "qxg-ffi"
+description = "地理坐标与行政区划检索引擎 C ABI (cffi): 供 iOS / C / 跨语言绑定"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+authors.workspace = true
+
+[lib]
+name = "qxg"
+crate-type = ["cdylib", "staticlib"]
+
+[dependencies]
+qxg-core = { path = "../qxg-core" }
+serde_json = { workspace = true }
+
+[package.metadata.notes]
+header = "C 头文件见 include/qxg.h, 与本 crate 的导出函数一一对应"

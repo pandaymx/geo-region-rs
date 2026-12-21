@@ -1,0 +1,17 @@
+[package]
+name = "qxg-cli"
+description = "qxg 命令行地理坐标转换、距离测算、Geohash 与行政区划检索工具"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "qxg"
+path = "src/main.rs"
+
+[dependencies]
+qxg-core = { path = "../qxg-core" }
+clap = { workspace = true }
+serde_json = { workspace = true }

@@ -1,0 +1,77 @@
+// geo-region-rs Java 封装 Gradle 构建。
+//
+// 产物: io.github.pandaymx:geo-region:<version> — 含 GeoRegion/GeoRegionNative 源类 + 内嵌多架构原生库 (libqxg_jni.so)。
+// 原生库归档约定: src/main/resources/native/<arch>/libqxg_jni.so
+//
+// 本地验证:   gradle build smoke
+// 发布本地:   gradle publishToMavenLocal
+
+plugins {
+    id 'java-library'
+    id 'maven-publish'
+}
+
+group = 'io.github.pandaymx'
+version = project.findProperty('qxgVersion') ?: '0.3.0'
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_1_8
+    targetCompatibility = JavaVersion.VERSION_1_8
+    withSourcesJar()
+    withJavadocJar()
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+javadoc {
+    options.encoding = 'UTF-8'
+}
+
+def nativeRes = layout.buildDirectory.dir('native-res')
+tasks.register('prepareNatives', Copy) {
+    from('../dist/desktop/linux-x86_64/libqxg_jni.so') { into 'native/x86_64' }
+    from('../dist/desktop/linux-aarch64/libqxg_jni.so') { into 'native/aarch64' }
+    from('../dist/desktop/macos-x86_64/libqxg_jni.dylib') { into 'native/x86_64' }
+    from('../dist/desktop/macos-aarch64/libqxg_jni.dylib') { into 'native/aarch64' }
+    from('../dist/desktop/windows-x86_64/qxg_jni.dll') { into 'native/x86_64' }
+    into nativeRes
+}
+
+tasks.processResources {
+    dependsOn 'prepareNatives'
+    from(nativeRes)
+}
+
+tasks.named('test') {
+    enabled = false
+}
+
+tasks.register('smoke', JavaExec) {
+    group = 'verification'
+    description = 'Run JNI smoke test (Main)'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'Main'
+    jvmArgs "-Djava.library.path=${layout.projectDirectory.dir('../target/release').asFile.absolutePath}"
+}
+
+publishing {
+    publications {
+        qxg(MavenPublication) {
+            from components.java
+            artifactId = 'geo-region'
+            pom {
+                name = 'geo-region'
+                description = 'Cross-platform Rust + JNI geo engine: WGS84/GCJ02/BD09 transforms, spherical geometry, Geohash, China administrative divisions polyphone pinyin search, GPS track filtering & GPX/KML route engine.'
+                url = 'https://github.com/pandaymx/geo-region-rs'
+                licenses {
+                    license {
+                        name = 'MIT + NO CLAUDE License (MITNC-1.0)'
+                        url = 'https://github.com/pandaymx/geo-region-rs/blob/main/LICENSE'
+                    }
+                }
+            }
+        }
+    }
+}
