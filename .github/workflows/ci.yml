@@ -33,4 +33,4 @@ jobs:
 
       - name: Build JVM JAR and run JNI smoke test
         working-directory: java
-        run: gradle build smoke --no-daemon
+        run: ../android/gradlew build smoke --no-daemon
