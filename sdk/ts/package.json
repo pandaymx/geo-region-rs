@@ -1,0 +1,11 @@
+{
+  "name": "@pandaymx/geo-region-gpx",
+  "version": "0.3.0",
+  "description": "TypeScript SDK wrapper for the pure-Rust qxg-gpx WebAssembly kernel",
+  "type": "module",
+  "main": "./index.ts",
+  "types": "./index.ts",
+  "scripts": {
+    "test": "bun test"
+  }
+}

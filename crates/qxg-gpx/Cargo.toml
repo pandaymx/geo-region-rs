@@ -1,0 +1,15 @@
+[package]
+name = "qxg-gpx"
+description = "Pure Rust + WASM zero-dependency outdoor GPS track analytics, 2D Kalman filtering, elevation/grade/climb categorization, map-matching snap, and DEM contour extraction"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+authors.workspace = true
+
+[lib]
+name = "qxg_gpx"
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+# Zero external crates: 100% pure Rust std, offline-buildable for native and wasm32-unknown-unknown.

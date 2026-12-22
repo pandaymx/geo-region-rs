@@ -13,3 +13,5 @@ android/.gradle/
 android/build/
 android/geo-region/build/
 android/local.properties
+sdk/ts/node_modules/
+sdk/ts/dist/

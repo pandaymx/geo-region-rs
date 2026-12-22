@@ -100,6 +100,11 @@ enum Commands {
         #[command(subcommand)]
         action: RouteCommands,
     },
+    /// 高级户外轨迹分析：二维卡尔曼去漂移、爬坡分级 (HC/Cat 1-4)、轨迹吸附、抽稀、格式互转与 DEM 等高线提取
+    Gpx {
+        #[command(subcommand)]
+        action: GpxCommands,
+    },
 }
 
 #[derive(Subcommand)]
@@ -133,6 +138,120 @@ enum RouteCommands {
         /// 输出 GPX 文件路径 (缺省打印到标准输出)
         #[arg(short, long)]
         output: Option<std::path::PathBuf>,
+    },
+}
+
+#[derive(Subcommand)]
+enum GpxCommands {
+    /// 分析户外轨迹（支持速度/跳点剔除、二维卡尔曼滤波、高程平滑、爬坡评级与坡度分段）
+    Analyze {
+        /// 输入轨迹文件 (GPX / KML / GeoJSON)
+        file: std::path::PathBuf,
+        /// 指定输入格式 (gpx | kml | geojson)
+        #[arg(long)]
+        format: Option<String>,
+        /// 运动类型 (hiking | trail_running | mtb | road_cycling)
+        #[arg(long)]
+        sport: Option<String>,
+        /// 启用二维卡尔曼滤波去漂移
+        #[arg(long)]
+        kalman: bool,
+        /// 关闭速度/跳点离群剔除
+        #[arg(long)]
+        no_spike_reject: bool,
+        /// 高程平滑方法 (sg | ma | none，默认 sg: Savitzky-Golay)
+        #[arg(long, default_value = "sg")]
+        smooth: String,
+        /// 累计爬升滞回死区阈值 (米，默认 3.0)
+        #[arg(long, default_value_t = 3.0)]
+        hysteresis: f64,
+        /// 分析前执行道格拉斯-普克抽稀容差 (米)
+        #[arg(long)]
+        simplify: Option<f64>,
+        /// 输出结构化 JSON
+        #[arg(long)]
+        json: bool,
+        /// 将结果写入指定文件
+        #[arg(short, long)]
+        out: Option<std::path::PathBuf>,
+    },
+    /// 清洗轨迹噪点，执行二维卡尔曼滤波并可选吸附到参考轨迹
+    Clean {
+        /// 输入轨迹文件 (GPX / KML / GeoJSON)
+        file: std::path::PathBuf,
+        /// 卡尔曼过程噪声 (默认 0.35)
+        #[arg(long, default_value_t = 0.35)]
+        process_noise: f64,
+        /// 卡尔曼观测噪声 (默认 25.0)
+        #[arg(long, default_value_t = 25.0)]
+        measurement_noise: f64,
+        /// 离群剔除最大速度 (m/s)
+        #[arg(long)]
+        max_speed: Option<f64>,
+        /// 贴合参考轨迹文件路径 (GPX / KML / GeoJSON)
+        #[arg(long)]
+        snap: Option<std::path::PathBuf>,
+        /// 最大吸附距离 (米，默认 50.0)
+        #[arg(long, default_value_t = 50.0)]
+        max_snap: f64,
+        /// 指定输出格式 (gpx | kml | geojson)
+        #[arg(long)]
+        format: Option<String>,
+        /// 输出结构化 JSON
+        #[arg(long)]
+        json: bool,
+        /// 将结果写入指定文件
+        #[arg(short, long)]
+        out: Option<std::path::PathBuf>,
+    },
+    /// 道格拉斯-普克垂距抽稀（可选保留全局与显著局部高程极值）
+    Simplify {
+        /// 输入轨迹文件 (GPX / KML / GeoJSON)
+        file: std::path::PathBuf,
+        /// 垂距抽稀容差 (米，默认 8.0)
+        #[arg(long, default_value_t = 8.0)]
+        tolerance: f64,
+        /// 不强制保留高程极值点
+        #[arg(long)]
+        no_extrema: bool,
+        /// 指定输出格式 (gpx | kml | geojson)
+        #[arg(long)]
+        format: Option<String>,
+        /// 输出结构化 JSON
+        #[arg(long)]
+        json: bool,
+        /// 将结果写入指定文件
+        #[arg(short, long)]
+        out: Option<std::path::PathBuf>,
+    },
+    /// 从 DEM 高程网格或合成地形提取 Marching Squares 等高线 (GeoJSON)
+    Contours {
+        /// DEM JSON 文件路径
+        #[arg(long)]
+        grid: Option<std::path::PathBuf>,
+        /// 使用内置合成秦岭地形 DEM 网格
+        #[arg(long)]
+        synthetic: bool,
+        /// 等高距 (米，默认 100.0)
+        #[arg(long, default_value_t = 100.0)]
+        interval: f64,
+        /// 将结果写入指定文件
+        #[arg(short, long)]
+        out: Option<std::path::PathBuf>,
+    },
+    /// 轨迹格式互转 (GPX / KML / GeoJSON)
+    Convert {
+        /// 输入轨迹文件 (GPX / KML / GeoJSON)
+        file: std::path::PathBuf,
+        /// 目标格式 (gpx | kml | geojson)
+        #[arg(long)]
+        to: String,
+        /// 输出结构化 JSON 包装
+        #[arg(long)]
+        json: bool,
+        /// 将结果写入指定文件
+        #[arg(short, long)]
+        out: Option<std::path::PathBuf>,
     },
 }
 
@@ -385,6 +504,270 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
         },
+        Commands::Gpx { action } => handle_gpx(action)?,
+    }
+    Ok(())
+}
+
+fn gpx_format_from_path(path: &std::path::Path) -> Option<qxg_gpx::model::TrackSourceFormat> {
+    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+    match ext.as_str() {
+        "gpx" => Some(qxg_gpx::model::TrackSourceFormat::Gpx),
+        "kml" => Some(qxg_gpx::model::TrackSourceFormat::Kml),
+        "geojson" | "json" => Some(qxg_gpx::model::TrackSourceFormat::GeoJson),
+        _ => None,
+    }
+}
+
+fn gpx_write_or_print(content: &str, out: Option<&std::path::Path>) -> Result<(), String> {
+    if let Some(p) = out {
+        std::fs::write(p, content).map_err(|e| format!("写入文件 {} 失败: {e}", p.display()))?;
+    } else {
+        println!("{content}");
+    }
+    Ok(())
+}
+
+fn handle_gpx(action: GpxCommands) -> Result<(), String> {
+    use qxg_gpx::analytics::{AnalyzeOptions, analyze_route};
+    use qxg_gpx::dem::{ElevationGrid, contours_to_geojson, generate_synthetic_dem};
+    use qxg_gpx::filter::{
+        ElevationSmoothMethod, KalmanConfig, SpikeFilterConfig, kalman_filter_2d, reject_spikes,
+        snap_track_to_polyline,
+    };
+    use qxg_gpx::formats::{parse_track, serialize_track};
+    use qxg_gpx::json::JsonObj;
+    use qxg_gpx::model::{SportType, TrackSourceFormat};
+    use qxg_gpx::simplify::{SimplifyConfig, douglas_peucker};
+
+    match action {
+        GpxCommands::Analyze {
+            file,
+            format,
+            sport,
+            kalman,
+            no_spike_reject,
+            smooth,
+            hysteresis,
+            simplify,
+            json,
+            out,
+        } => {
+            let raw_text = std::fs::read_to_string(&file)
+                .map_err(|e| format!("读取 {} 失败: {e}", file.display()))?;
+            let fmt = format
+                .as_deref()
+                .and_then(TrackSourceFormat::from_str_opt)
+                .or_else(|| gpx_format_from_path(&file));
+            let track = parse_track(&raw_text, fmt)?;
+            let opts = AnalyzeOptions {
+                sport: sport.as_deref().map(SportType::from_str_loose),
+                reject_spikes: !no_spike_reject,
+                apply_kalman: kalman,
+                smooth_method: ElevationSmoothMethod::from_str_loose(&smooth),
+                hysteresis_meters: hysteresis,
+                simplify_tolerance_meters: simplify,
+                ..Default::default()
+            };
+            let analyzed = analyze_route(&track, &opts)?;
+            if json || out.is_some() {
+                gpx_write_or_print(&analyzed.to_json(), out.as_deref())?;
+            } else {
+                let s = &analyzed.stats;
+                let d = &analyzed.diagnostics;
+                println!(
+                    "=== {} ({}) ===",
+                    analyzed.meta.title,
+                    analyzed.meta.sport.as_str()
+                );
+                println!(
+                    "距离: {:.2} km | 爬升: +{:.0} m | 下降: -{:.0} m | 海拔: {:.0}~{:.0} m",
+                    s.total_distance_meters / 1000.0,
+                    s.total_gain_meters,
+                    s.total_loss_meters,
+                    s.min_ele,
+                    s.max_ele
+                );
+                println!(
+                    "耗时: {:.1} min (移动 {:.1} min) | 均速: {:.2} km/h | 配速: {:.1} min/km",
+                    s.elapsed_sec / 60.0,
+                    s.moving_sec / 60.0,
+                    s.avg_speed_kmh,
+                    s.avg_pace_min_per_km
+                );
+                println!(
+                    "难度: {}★ {} | 最大坡度: {:.1}% | 识别爬坡段: {} 段 | 路点: {} 个",
+                    s.difficulty_stars,
+                    s.difficulty_label,
+                    s.max_grade,
+                    analyzed.climbs.len(),
+                    analyzed.waypoints.len()
+                );
+                println!(
+                    "预处理: 原始 {} 点 -> 剔除无效 {} / 跳点 {} -> 输出 {} 点 (卡尔曼: {}, 平滑: {})",
+                    d.raw_point_count,
+                    d.removed_invalid,
+                    d.removed_spikes,
+                    d.output_point_count,
+                    if d.kalman_applied { "开" } else { "关" },
+                    d.smooth_method
+                );
+                for c in &analyzed.climbs {
+                    println!(
+                        "  - [{}] {} | {:.2} km | +{:.0} m | 均坡 {:.1}% | 得分 {:.0} | Fiets {:.2}",
+                        c.category.as_str(),
+                        c.name,
+                        c.length_meters / 1000.0,
+                        c.gain_meters,
+                        c.avg_grade,
+                        c.score,
+                        c.fiets_score
+                    );
+                }
+            }
+        }
+        GpxCommands::Clean {
+            file,
+            process_noise,
+            measurement_noise,
+            max_speed,
+            snap,
+            max_snap,
+            format,
+            json,
+            out,
+        } => {
+            let raw_text = std::fs::read_to_string(&file)
+                .map_err(|e| format!("读取 {} 失败: {e}", file.display()))?;
+            let mut track = parse_track(&raw_text, gpx_format_from_path(&file))?;
+            let raw_count = track.points.len();
+
+            let mut scfg = SpikeFilterConfig::for_sport(track.sport);
+            if let Some(ms) = max_speed {
+                scfg.max_speed_mps = ms;
+            }
+            let (cleaned, removed_invalid, removed_spikes) = reject_spikes(&track.points, &scfg);
+
+            let kcfg = KalmanConfig {
+                process_noise,
+                measurement_noise,
+                ..Default::default()
+            };
+            track.points = kalman_filter_2d(&cleaned, &kcfg);
+
+            let mut snapped_count = 0usize;
+            let mut avg_offset = 0.0_f64;
+            if let Some(ref_path) = snap {
+                let ref_text = std::fs::read_to_string(&ref_path)
+                    .map_err(|e| format!("读取参考轨迹 {} 失败: {e}", ref_path.display()))?;
+                let ref_track = parse_track(&ref_text, gpx_format_from_path(&ref_path))?;
+                let snap_res = snap_track_to_polyline(&track.points, &ref_track.points, max_snap);
+                snapped_count = snap_res.snapped_count;
+                avg_offset = snap_res.avg_offset_meters;
+                track.points = snap_res.points;
+            }
+
+            if json {
+                let mut o = JsonObj::new();
+                o.usize("rawCount", raw_count)
+                    .usize("removedInvalid", removed_invalid)
+                    .usize("removedSpikes", removed_spikes)
+                    .usize("outputCount", track.points.len())
+                    .usize("snappedCount", snapped_count)
+                    .f64("avgSnapOffsetMeters", avg_offset, 2)
+                    .raw("track", &track.to_json());
+                gpx_write_or_print(&o.finish(), out.as_deref())?;
+            } else {
+                let out_fmt = format
+                    .as_deref()
+                    .and_then(TrackSourceFormat::from_str_opt)
+                    .or_else(|| out.as_deref().and_then(gpx_format_from_path))
+                    .unwrap_or(track.source_format);
+                gpx_write_or_print(&serialize_track(&track, out_fmt), out.as_deref())?;
+            }
+        }
+        GpxCommands::Simplify {
+            file,
+            tolerance,
+            no_extrema,
+            format,
+            json,
+            out,
+        } => {
+            let raw_text = std::fs::read_to_string(&file)
+                .map_err(|e| format!("读取 {} 失败: {e}", file.display()))?;
+            let mut track = parse_track(&raw_text, gpx_format_from_path(&file))?;
+            let orig = track.points.len();
+            track.points = douglas_peucker(
+                &track.points,
+                &SimplifyConfig {
+                    tolerance_meters: tolerance,
+                    preserve_extrema: !no_extrema,
+                    extrema_prominence_meters: 15.0,
+                },
+            );
+            if json {
+                let ratio = if orig > 0 {
+                    1.0 - track.points.len() as f64 / orig as f64
+                } else {
+                    0.0
+                };
+                let mut o = JsonObj::new();
+                o.usize("originalCount", orig)
+                    .usize("simplifiedCount", track.points.len())
+                    .f64("toleranceMeters", tolerance, 2)
+                    .f64("reductionRatio", ratio, 4)
+                    .raw("track", &track.to_json());
+                gpx_write_or_print(&o.finish(), out.as_deref())?;
+            } else {
+                let out_fmt = format
+                    .as_deref()
+                    .and_then(TrackSourceFormat::from_str_opt)
+                    .or_else(|| out.as_deref().and_then(gpx_format_from_path))
+                    .unwrap_or(track.source_format);
+                gpx_write_or_print(&serialize_track(&track, out_fmt), out.as_deref())?;
+            }
+        }
+        GpxCommands::Contours {
+            grid,
+            synthetic: _,
+            interval,
+            out,
+        } => {
+            let dem_grid = if let Some(grid_path) = grid {
+                let text = std::fs::read_to_string(&grid_path)
+                    .map_err(|e| format!("读取 DEM 文件 {} 失败: {e}", grid_path.display()))?;
+                ElevationGrid::from_json(&text)?
+            } else {
+                generate_synthetic_dem(33.88, 33.96, 108.76, 108.86, 36, 36)
+            };
+            let geojson = contours_to_geojson(&dem_grid, interval)?;
+            gpx_write_or_print(&geojson, out.as_deref())?;
+        }
+        GpxCommands::Convert {
+            file,
+            to,
+            json,
+            out,
+        } => {
+            let target = TrackSourceFormat::from_str_opt(&to)
+                .ok_or_else(|| format!("不支持的目标格式：{to}"))?;
+            let raw_text = std::fs::read_to_string(&file)
+                .map_err(|e| format!("读取 {} 失败: {e}", file.display()))?;
+            let track = parse_track(&raw_text, gpx_format_from_path(&file))?;
+            let serialized = serialize_track(&track, target);
+            if json {
+                let mut o = JsonObj::new();
+                o.str("sourceFormat", track.source_format.as_str())
+                    .str("targetFormat", target.as_str())
+                    .usize("pointCount", track.points.len())
+                    .usize("waypointCount", track.waypoints.len())
+                    .str("content", &serialized);
+                gpx_write_or_print(&o.finish(), out.as_deref())?;
+            } else {
+                gpx_write_or_print(&serialized, out.as_deref())?;
+            }
+        }
     }
     Ok(())
 }

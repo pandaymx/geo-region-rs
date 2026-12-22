@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/qxg-core",
+    "crates/qxg-gpx",
     "crates/qxg-ffi",
     "crates/qxg-jni",
     "crates/qxg-cli",

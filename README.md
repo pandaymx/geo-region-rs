@@ -26,14 +26,20 @@ geo-region-rs/
 │   │       ├── division.rs     # 政区树、「直辖县级行政区划」摊平、A-Z 城市分节与多模态毫秒级检索
 │   │       ├── error.rs        # 统一错误类型 QxgError
 │   │       └── lib.rs
+│   ├── qxg-gpx/                # 纯 Rust 零依赖户外轨迹高级分析内核 (rlib + WASM cdylib)
+│   │   ├── src/                # 2D 卡尔曼滤波、SG/MA 高程平滑、HC/Cat 1-4 爬坡评级、吸附、DEM 等高线与 WASM ABI
+│   │   ├── testdata/           # 秦岭徒步轨迹/参考线/KML/DEM 测试样例
+│   │   └── tests/              # 端到端集成测试
 │   ├── qxg-ffi/                # C ABI 导出层 (libqxg.so / libqxg.a + include/qxg.h)
 │   ├── qxg-jni/                # Java/Android JNI 绑定层 (libqxg_jni.so)
 │   └── qxg-cli/                # 命令行工具 (qxg)
+├── sdk/ts/                     # 零依赖 TypeScript / WebAssembly SDK (QxgGpxEngine)
 ├── java/                       # Maven 构件 io.github.pandaymx:geo-region (JVM JAR + 内嵌原生库)
 ├── android/                    # Maven 构件 io.github.pandaymx:geo-region-android (Android AAR, 16 KB 对齐 jniLibs)
 ├── scripts/
 │   ├── build-desktop.sh        # 桌面/服务端构建脚本 -> dist/desktop/<platform>/
-│   └── build-android.sh        # Android 多 ABI NDK r28+ 16 KB 交叉编译脚本 -> dist/android/<abi>/
+│   ├── build-android.sh        # Android 多 ABI NDK r28+ 16 KB 交叉编译脚本 -> dist/android/<abi>/
+│   └── build-wasm.sh           # 纯 Rust 零依赖 WASM 模块构建脚本 -> dist/wasm/qxg_gpx.wasm
 └── .github/workflows/
     └── ci.yml                  # GitHub Actions 自动测试与多端构建流水线
 ```
@@ -80,6 +86,17 @@ geo-region-rs/
   - C ABI：`qxg_parse_route_json`、`qxg_export_gpx_json`、`qxg_compute_route_metrics_json`、`qxg_project_onto_route_json`（及 `qxg_free_string`）。
   - Java/JNI：`GeoRegion.parseRouteJson`、`GeoRegion.parseRouteXmlJson`、`GeoRegion.exportGpxFromJson`、`GeoRegion.computeRouteMetricsJson`、`GeoRegion.projectOntoRouteJson`。
 
+### 6. 高级户外轨迹分析、二维卡尔曼滤波、爬坡评级与 DEM 等高线引擎 (`crates/qxg-gpx` + WASM)
+- **零外部依赖纯 Rust 内核**（支持原生与 `wasm32-unknown-unknown` 离线编译）：
+  - **去噪与滤波 (`filter.rs`)**：速度/跳点离群剔除、4 状态常速二维卡尔曼滤波（含 1D 海拔滤波）、加权滑动平均与 Savitzky-Golay 高程平滑、参考轨迹吸附修正（Map-Matching）。
+  - **抽稀 (`simplify.rs`)**：迭代式 Douglas-Peucker 垂距抽稀（米制容差，可选保留全局与显著局部高程极值）。
+  - **高程/坡度/爬坡分析 (`analytics.rs`)**：滞回死区累计爬升/下降、移动耗时/均速/配速、六档坡度分段与分布、爬坡识别评级（`HC` / `Cat 1–4` + Fiets 指数）、难度星级。
+  - **格式与转换 (`formats.rs`)**：GPX 1.1（含心率/踏频/功率扩展与 `wpt`）、KML 2.2、GeoJSON（`LineString` / `MultiLineString` / `FeatureCollection`）互转。
+  - **DEM 等高线提取 (`dem.rs`)**：规则高程网格双线性插值、带鞍点消歧与线段串联的 Marching Squares 等高线提取（输出 GeoJSON）。
+- **WASM ABI & TypeScript SDK (`sdk/ts/`)**：
+  - 免 `wasm-bindgen` 线性内存 C-ABI：`qxg_gpx_alloc`、`qxg_gpx_free`、`qxg_gpx_result_ptr`/`len`、`qxg_gpx_error_ptr`/`len`、`qxg_gpx_version_ptr`/`len`、`qxg_gpx_analyze`、`qxg_gpx_simplify`、`qxg_gpx_kalman`、`qxg_gpx_contours`、`qxg_gpx_convert`、`qxg_gpx_snap`。
+  - 零依赖 TS 封装 `QxgGpxEngine`（适配浏览器、Bun 与 Node）。
+
 ---
 
 ## 三、 构建与测试指南
@@ -122,6 +139,17 @@ cd java && gradle build smoke
 ./target/release/qxg route parse route.gpx --pretty
 ./target/release/qxg route stats route.kml
 ./target/release/qxg route export parsed.json -o exported.gpx
+
+# 高级轨迹分析（二维卡尔曼滤波、爬坡评级、吸附修正、抽稀、DEM 等高线与格式互转）
+./target/release/qxg gpx analyze crates/qxg-gpx/testdata/qinling_noisy.gpx --kalman --sport hiking
+./target/release/qxg gpx clean crates/qxg-gpx/testdata/qinling_noisy.gpx --snap crates/qxg-gpx/testdata/qinling_reference.geojson --json
+./target/release/qxg gpx simplify crates/qxg-gpx/testdata/qinling_reference.geojson --tolerance 25 --json
+./target/release/qxg gpx contours --grid crates/qxg-gpx/testdata/qinling_dem.json --interval 100
+./target/release/qxg gpx convert crates/qxg-gpx/testdata/qinling_loop.kml --to geojson
+
+# 构建 WASM 内核并运行 TypeScript SDK 测试
+./scripts/build-wasm.sh
+cd sdk/ts && bun test
 ```
 
 ---
