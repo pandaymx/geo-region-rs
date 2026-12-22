@@ -2,6 +2,10 @@
 //!
 //! Zero external crates; builds natively (library + CLI) and to `wasm32-unknown-unknown` (`cdylib`).
 
+// Keep nested `if let` compatible with both Rust Edition 2021 (geo-region-rs)
+// and Edition 2024 (qxj-geo-region) where clippy suggests let-chains.
+#![allow(clippy::collapsible_if)]
+
 pub mod analytics;
 pub mod dem;
 pub mod filter;
