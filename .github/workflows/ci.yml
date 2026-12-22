@@ -15,9 +15,25 @@ jobs:
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: clippy
 
       - name: Run Rust workspace tests
         run: cargo test --workspace
+
+      - name: Run clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings -A clippy::too_many_arguments -A clippy::not_unsafe_ptr_arg_deref -A clippy::type_complexity -A clippy::missing_safety_doc
+
+      - name: Build WASM module
+        run: ./scripts/build-wasm.sh
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Run TypeScript WASM SDK tests
+        working-directory: sdk/ts
+        run: bun test
 
       - name: Build desktop native libraries & CLI
         run: ./scripts/build-desktop.sh
