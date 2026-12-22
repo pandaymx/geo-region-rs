@@ -15,7 +15,7 @@ use crate::error::QxgError;
 /// Krasovsky 1940 椭球长半轴 (米)。
 const KRASOVSKY_A: f64 = 6378245.0;
 /// Krasovsky 1940 椭球第一偏心率平方 $e^2$。
-const KRASOVSKY_EE: f64 = 0.00669342162296594323;
+const KRASOVSKY_EE: f64 = 0.006_693_421_622_965_943;
 
 /// 百度坐标系转换极角因子 ($\pi \times 3000 / 180$)，严格对齐 `MapCoordinateConverter.kt`。
 const BAIDU_ANGLE_FACTOR: f64 = PI * 3000.0 / 180.0;

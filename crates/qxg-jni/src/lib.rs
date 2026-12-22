@@ -273,7 +273,7 @@ pub unsafe extern "system" fn Java_io_github_pandaymx_georegion_GeoRegion_geohas
     lng: jdouble,
     precision: jint,
 ) -> JString<'local> {
-    if precision < 1 || precision > 12 {
+    if !(1..=12).contains(&precision) {
         arg_err(&mut env, &format!("非法 Geohash 精度: {precision} (有效范围 1..=12)"));
         return null_string();
     }

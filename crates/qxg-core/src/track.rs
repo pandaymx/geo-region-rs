@@ -440,7 +440,7 @@ pub fn simplify_segmented_indices_dp(
     segment_indices: &[i32],
     tolerance_meters: f64,
 ) -> Result<Vec<usize>, QxgError> {
-    if flat_lat_lng.len() % 2 != 0 {
+    if !flat_lat_lng.len().is_multiple_of(2) {
         return Err(QxgError::InvalidArg(format!(
             "flat_lat_lng 长度必须为偶数, 实际为 {}",
             flat_lat_lng.len()
@@ -505,8 +505,7 @@ pub fn simplify_segmented_indices_dp(
                 let mut max_dist = -1.0;
                 let mut max_pos = 0usize;
 
-                for pos in (start_pos + 1)..end_pos {
-                    let pt_idx = indices[pos];
+                for (pos, &pt_idx) in indices.iter().enumerate().take(end_pos).skip(start_pos + 1) {
                     let d = perpendicular_distance_meters(
                         s_lat,
                         s_lng,
@@ -610,7 +609,7 @@ pub fn simplify_coords_dp(
 
 /// 将平铺经纬度数组 `[lat0, lng0, lat1, lng1, ...]` 编码为标准 Google Encoded Polyline 字符串（`1e-5` 度精度）。
 pub fn encode_polyline_flat(flat_lat_lng: &[f64]) -> Result<String, QxgError> {
-    if flat_lat_lng.len() % 2 != 0 {
+    if !flat_lat_lng.len().is_multiple_of(2) {
         return Err(QxgError::InvalidArg(format!(
             "flat_lat_lng 长度必须为偶数, 实际为 {}",
             flat_lat_lng.len()
@@ -691,7 +690,7 @@ pub fn decode_polyline_flat(encoded: &str) -> Result<Vec<f64>, QxgError> {
 pub fn decode_polyline(encoded: &str) -> Result<Vec<Coord>, QxgError> {
     let flat = decode_polyline_flat(encoded)?;
     let mut out = Vec::with_capacity(flat.len() / 2);
-    for chunk in flat.chunks_exact(2) {
+    for chunk in flat.as_chunks::<2>().0 {
         out.push(Coord {
             lat: chunk[0],
             lng: chunk[1],
